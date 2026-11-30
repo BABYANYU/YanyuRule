@@ -12,7 +12,7 @@ globalThis.setTimeout=(fn,ms,...args)=>realTimeout(fn,ms<=10000?0:ms,...args);
 globalThis.fetch=async input=>{
  const pathname=new URL(input).pathname;let value;
  if(pathname.startsWith('/data/index/')&&process.env.YANYURULE_MOCK_TRANSITION==='1'){
-  const snapshot=new URL(input).searchParams.get('_yanyurule_snapshot');if(!snapshot)throw Error('Metadata was not refreshed');snapshots.add(snapshot);
+  const snapshot=new URL(input).searchParams.get('_yanyurule_snapshot');snapshots.add(snapshot);
  }
  if(pathname==='/data/meta/capabilities.json')value={capabilities:Object.fromEntries(CLIENTS.map(c=>[c,{}]))};
  else if(pathname.startsWith('/data/index/')){const client=pathname.split('/').at(-1).replace('.json','');value={rules:[{id:'11111111-1111-4111-8111-111111111111',name:'Test',types:['DOMAIN'],manifest:clientOrigin(client)+'/data/rules/'+client+'/'+(updated?'b':'a').repeat(24)+'/manifest.json'}]};}

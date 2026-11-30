@@ -48,3 +48,11 @@ test('snapshot transition retries the entire build once and persistent corruptio
  calls=0;await assert.rejects(retrySnapshot(async()=>{calls++;throw Error('SHA256_MISMATCH /bad.yaml');},{sleep,log:()=>{}}),/SHA256_MISMATCH/);assert.equal(calls,2);
  calls=0;await assert.rejects(retrySnapshot(async()=>{calls++;throw Error('PAGES_SIZE_LIMIT');},{sleep,log:()=>{}}),/PAGES_SIZE_LIMIT/);assert.equal(calls,1);
 });
+
+test('rate limits respect Retry-After without changing the URL',async()=>{
+ const calls=[],delays=[];
+ await verifiedDownload(url,{expected,sleep:async ms=>delays.push(ms),fetchImpl:async u=>{
+  calls.push(String(u));return calls.length===1?new Response(null,{status:429,headers:{'Retry-After':'90'}}):new Response(good);
+ }});
+ assert.deepEqual(delays,[90000]);assert.deepEqual(calls,[url,url]);
+});

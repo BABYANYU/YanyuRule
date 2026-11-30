@@ -11,10 +11,12 @@ export async function verifiedDownload(url,{
 }={}){
  if(!(allowUnverified&&expected===null)&&!validArtifactExpectation(expected))throw Error('INVALID_ARTIFACT_HASH '+new URL(url).pathname);
  const verify=bytes=>allowUnverified&&expected===null?'local-only':artifactVerification(bytes,expected);
+ let refreshCache=false;
+ const target=new URL(url);
  for(let attempt=0;attempt<4;attempt++){
   try{
-   const target=new URL(url),requestHeaders={...headers};
-   if(attempt){
+   const requestHeaders={...headers};
+   if(refreshCache){
     target.searchParams.set('_yanyurule_retry',randomUUID());
     delete requestHeaders['If-None-Match'];delete requestHeaders['If-Modified-Since'];
     requestHeaders['Cache-Control']='no-cache';
@@ -27,6 +29,12 @@ export async function verifiedDownload(url,{
    }
    if(!response.ok){
     const error=Error('HTTP '+response.status+' '+target.pathname);error.status=response.status;
+    if(response.status===429){
+     const hint=response.headers.get('retry-after')?.trim();
+     const delay= /^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
+     error.delayMs=Math.max(30000*2**attempt,Number.isNaN(delay)?0:delay);
+    }
+    await response.body?.cancel();
     if(versioned&&(response.status===404||response.status===410))error.code='UPSTREAM_SNAPSHOT_EXPIRED';
     throw error;
    }
@@ -40,8 +48,12 @@ export async function verifiedDownload(url,{
    return {bytes,verification,notModified:false,etag:response.headers.get('etag'),lastModified:response.headers.get('last-modified')};
   }catch(error){
    if(attempt===3||/PAGES_SIZE_LIMIT/.test(error.message))throw error;
-   onRetry({attempt:attempt+1,error:error.message});
-   await sleep(1000*2**attempt);
+   const rateLimited=error.status===429;
+   const delayMs=rateLimited?error.delayMs:1000*2**attempt;
+   if(delayMs>180000)throw error;
+   refreshCache=!rateLimited;
+   onRetry({attempt:attempt+1,error:error.message,delayMs,rateLimited});
+   await sleep(delayMs);
   }
  }
 }

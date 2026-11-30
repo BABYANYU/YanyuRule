@@ -5,6 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import path from 'node:path';
+import {tmpdir} from 'node:os';
 import {artifactVerification,validArtifactExpectation,sha256} from '../scripts/integrity.mjs';
 import {verifiedDownload} from '../scripts/verified-download.mjs';
 import {retrySnapshot} from '../scripts/retry-snapshot.mjs';
@@ -33,7 +34,7 @@ test('only versioned 404/410 trigger one complete snapshot retry',async()=>{
 });
 
 async function fixture(fn){
- const dir=await mkdtemp('/tmp/yanyurule-safety-');
+ const dir=await mkdtemp(path.join(tmpdir(),'yanyurule-safety-'));
  try{
   await mkdir(path.join(dir,'site'));await writeFile(path.join(dir,'site/404.html'),'Not found');
   await mkdir(path.join(dir,'scripts'));for(const file of ['check.mjs','integrity.mjs'])await cp(path.join(root,'scripts',file),path.join(dir,'scripts',file));
@@ -51,7 +52,7 @@ globalThis.fetch=async input=>{
  if(u.pathname.endsWith('/manifest.json')){const m=await r.json();if(mode==='empty')m.artifacts=[];if(mode==='no-hash')for(const a of m.artifacts)delete a.dedupe;return Response.json(m);}
  return r;
 };`);
-  const run=(extra={},args=[])=>exec(process.execPath,['--import',hook,path.join(root,'scripts/sync.mjs'),...args],{env:{...env,...extra}});
+  const run=(extra={},args=[])=>exec(process.execPath,['--import',pathToFileURL(hook).href,path.join(root,'scripts/sync.mjs'),...args],{env:{...env,...extra}});
   const check=()=>exec(process.execPath,[path.join(dir,'scripts/check.mjs')],{env});
   await fn({dir,run,check});
  }finally{await rm(dir,{recursive:true,force:true});}

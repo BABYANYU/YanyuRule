@@ -22,7 +22,7 @@ const usedCache=new Set();
 const log=x=>console.log(new Date().toISOString(),x);
 let completed=0,downloaded=0,cacheHits=0,networkBytes=0;
 let normalizedHeaders=0;
-let snapshotId=randomUUID();
+let snapshotId=null;
 function verified(bytes,expected){
  const mode=artifactVerification(bytes,expected);if(mode==='semantic')normalizedHeaders++;return Boolean(mode);
 }
@@ -38,10 +38,10 @@ async function request(value,{immutable=false,expected=null,allowUnverified=fals
  if(immutable&&cached&&(allowUnverified&&expected===null||verified(cached,expected))){cacheHits++;return cached;}
  const headers={'User-Agent':'YanyuRule-Sync/1.0 (daily static mirror)'};
  const target=new URL(u);
- if(!immutable&&!expected){target.searchParams.set('_yanyurule_snapshot',snapshotId);headers['Cache-Control']='no-cache';}
+ if(snapshotId&&!immutable&&!expected&&!versioned){target.searchParams.set('_yanyurule_snapshot',snapshotId);headers['Cache-Control']='no-cache';}
  else if(meta?.etag&&cached)headers['If-None-Match']=meta.etag;
  else if(meta?.lastModified&&cached)headers['If-Modified-Since']=meta.lastModified;
- const result=await verifiedDownload(target,{headers,expected,cached,allowUnverified,versioned,maxBytes:MAX,onRetry:({attempt,error})=>log(`Retry ${attempt}/3 with fresh upstream cache: ${error}`)});
+ const result=await verifiedDownload(target,{headers,expected,cached,allowUnverified,versioned,maxBytes:MAX,onRetry:({attempt,error,delayMs,rateLimited})=>rateLimited?log(`Rate limited: retry in ${delayMs}ms: ${error}`):log(`Retry ${attempt}/3 with fresh upstream cache: ${error}`)});
  if(result.verification==='semantic')normalizedHeaders++;
  if(result.notModified){cacheHits++;return result.bytes;}
  const {bytes,etag,lastModified}=result;
@@ -134,7 +134,8 @@ async function main(){
   }
  }
 }
-retrySnapshot(async()=>{
- snapshotId=randomUUID();completed=0;downloaded=0;cacheHits=0;networkBytes=0;normalizedHeaders=0;usedCache.clear();
+retrySnapshot(async(refresh)=>{
+ snapshotId=refresh?randomUUID():null;
+ completed=0;downloaded=0;cacheHits=0;networkBytes=0;normalizedHeaders=0;usedCache.clear();
  await main();
 },{log}).catch(e=>{console.error('SYNC_FAILED:',e.message);process.exitCode=1;});
