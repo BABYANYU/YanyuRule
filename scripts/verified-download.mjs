@@ -1,6 +1,12 @@
 import {randomUUID} from 'node:crypto';
 import {artifactVerification,validArtifactExpectation} from './integrity.mjs';
 
+export function rateLimitDelay(headers, attempt) {
+ const hint = headers.get('retry-after')?.trim();
+ const delay = /^\d+$/.test(hint) ? Number(hint)*1000 : Date.parse(hint)-Date.now();
+ return Math.max(30000*2**attempt, Number.isNaN(delay) ? 0 : delay);
+}
+
 // A CDN can briefly serve an older object while its new manifest is already live.
 // Retry from the origin with a new cache key; every response must still verify.
 export async function verifiedDownload(url,{
@@ -30,9 +36,7 @@ export async function verifiedDownload(url,{
    if(!response.ok){
     const error=Error('HTTP '+response.status+' '+target.pathname);error.status=response.status;
     if(response.status===429){
-     const hint=response.headers.get('retry-after')?.trim();
-     const delay= /^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
-     error.delayMs=Math.max(30000*2**attempt,Number.isNaN(delay)?0:delay);
+     error.delayMs=rateLimitDelay(response.headers,attempt);
     }
     await response.body?.cancel();
     if(versioned&&(response.status===404||response.status===410))error.code='UPSTREAM_SNAPSHOT_EXPIRED';
